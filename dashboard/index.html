@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Radar v4: pre-token protocols ranked by implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#board">Skip to the board</a>
+<header class="masthead">
+  <div class="masthead-inner">
+    <div>
+      <p class="kicker">Token Radar v4 &middot; snapshot 14 Nov 2026</p>
+      <h1>The pre-token board, two stages</h1>
+      <p class="lede">Every protocol that records no token, ranked by what its token would be worth if it launched — launch value times launch odds. The launch value is fitted from 128 protocols that already trade; the odds come from 384 dated peers. Nothing here is a guess: the page recomputes every row from the snapshot figures.</p>
+    </div>
+    <dl class="coverage" id="coverage"></dl>
+  </div>
+  <div class="integrity" id="integrity" aria-live="polite"></div>
+</header>
+<main id="board" tabindex="-1" aria-busy="true">
+  <div class="controls">
+    <label>Search <input id="search" type="search" placeholder="name, slug or category" autocomplete="off"></label>
+    <label>Category <select id="category"><option value="all">All categories</option></select></label>
+    <label class="check"><input id="watchlist-only" type="checkbox"> Watchlist only</label>
+    <label>Sort by <select id="sort">
+      <option value="implied">Implied value</option>
+      <option value="net">Net at $5K ticket</option>
+      <option value="launch">Launch value</option>
+      <option value="odds">Launch odds</option>
+      <option value="tvl">TVL</option>
+      <option value="age">Age listed</option>
+    </select></label>
+    <div class="tabs" role="tablist">
+      <button id="tab-board" role="tab" aria-selected="true">Pre-token board</button>
+      <button id="tab-setaside" role="tab" aria-selected="false">Set aside</button>
+    </div>
+  </div>
+  <div class="scenarios">
+    <strong>Farm scenarios —</strong>
+    <label>Ticket <select id="sc-ticket"><option value="1000">$1K</option><option value="5000" selected>$5K</option><option value="25000">$25K</option></select></label>
+    <label>Drop share <select id="sc-drop"><option value="0.03">3%</option><option value="0.05" selected>5%</option><option value="0.07">7%</option></select></label>
+    <label>Horizon <select id="sc-horizon"><option value="3">3 mo</option><option value="6" selected>6 mo</option><option value="12">12 mo</option></select></label>
+    <label>T-bill <select id="sc-tbill"><option value="0.03">3%</option><option value="0.041" selected>4.1%</option><option value="0.05">5%</option></select></label>
+    <span class="sc-note">Net and verdicts below follow these settings; the board rank does not move.</span>
+  </div>
+  <div id="book" class="book"></div>
+  <div id="table-wrap"></div>
+  <div id="setaside" hidden></div>
+  <div id="detail" class="detail" hidden></div>
+  <section class="method" id="method">
+    <h2>Methodology — what was fitted, what was tested, what was dropped</h2>
+    <h3>Stage 1 — launch value (G2+M, widened Optuna sweep)</h3>
+    <p>Ground truth: the 128 tokened protocols with a market cap and TVL. Target log(market cap). Model: TVL &times; category multiple (shrunk k=5, min 5 comparables) &times; (TVL / $100M)<sup>exp&minus;1</sup> &times; momentum &times; maturity. The exponent is fitted by OLS at runtime (0.5223, clamped to [0.2874, 0.4504]); the global multiple is 0.2138; the median-age fallback is 677.5 days. Mean held-out log-MAE over 4 splits: v2 baseline 1.5979, v3 Kaggle params 1.5629, <strong>v4 widened params 1.5392</strong>. Per split (v4): random 1.6156, walk-forward 2024-02 1.4753, walk-forward 2024-11 1.4995, leave-one-category-out 1.5664. The widened sweep ran 200 trials locally (2 seeds) and on Kaggle CPU (1 run); the adopted params win both walk-forwards on both harnesses. The win over v3 lives in the walk-forwards (+0.029 / +0.059); the random split gains +0.011 and leave-one-category-out loses &minus;0.004, inside noise.</p>
+    <h3>Stage 2 — launch odds (logistic, 384 dated peers)</h3>
+    <p>Peers: dated protocols eligible under the board's own house rule (384, 193 tokened). Target: records a token. Features: ln(1+years listed), ln(TVL / $100M), 7-day growth. Odds(a) = [F(a+2) &minus; F(a)] / [1 &minus; F(a)] — the chance of a token within 2 years, given none yet. Brier (lower better): 10-fold 0.2064, walk-forward 2024-02 0.2821, walk-forward 2024-11 0.2370, against base-rate 0.2500 / 0.4360 / 0.4006. Coefficients (standardised): intercept &minus;0.0426, years +0.8798, size +0.3392, growth &minus;0.9318. Growth is negative for token odds — fast-growing protocols are less likely to have recorded a token yet — the same sign as two of the top entries. Calibration by age band, predicted vs actual tokened share: 0&ndash;1y 0.26 vs 0.31, 1&ndash;2y 0.50 vs 0.39, 2&ndash;3y 0.64 vs 0.64, 3+y 0.76 vs 0.86.</p>
+    <h3>Tested, not kept</h3>
+    <p>Category token share: every subset containing it scores worse on all three blind odds tests (years+share 0.2144 / 0.3794 / 0.2948 vs years alone 0.2111 / 0.3366 / 0.2372), so it is dropped even though the top entries keep it. Chain count: mixed (better on one walk-forward, worse on the other two), dropped. Maturity for the value model: the widened sweep's two passing runs both keep it ON; the failing seed turns it OFF — kept ON, and the page says the win comes from min_comp 5 and the flatter exponent, not from maturity.</p>
+    <h3>Honest ranges — the audit</h3>
+    <p>Each row carries a p10&ndash;p90 range from the value model's own residuals on the 128 ground-truth rows. Measured coverage on those rows: p10&ndash;p90 covers 80% (stated 80%), p25&ndash;p75 covers 50% (stated 50%). The ranges are honest about the model's error: the median absolute error is about 1.5 log points, so a $10M value is really $2M&ndash;$40M at p10&ndash;p90. The board sorts by the point value; the range is shown beside it.</p>
+    <h3>Farm verdicts — the economics, stated so they can be checked</h3>
+    <p>The drop is 5% of the implied value, split among farmers in proportion to deposit; the farming capital is estimated at 10% of TVL (only a tenth of TVL farms for the drop). Gas $2 an action, a bridge $5, active time 1.5 hours at $25/h, horizon 6 months, T-bill 4.1% APR, farming yield 5% APR on the deposit. Net = expected airdrop + yield &minus; gas &minus; bridge &minus; time &minus; T-bill forgone. FARM pays even at a $1K ticket and clears $200 at $5K; MARGINAL pays at $5K but needs scale; SKIP does not pay at $5K. Change the ticket, drop share, horizon or T-bill above and every net and verdict recomputes in front of you.</p>
+    <h3>Rank stability — 200 bootstrap refits</h3>
+    <p>Each row's rank range is the 5th&ndash;95th percentile of its rank across 200 refits of the value model on bootstrap resamples of the 128 ground-truth rows (seeded, identical on every run). A narrow range means the rank does not depend on which protocols happened to be in the fit.</p>
+    <h3>Coverage — every protocol accounted for</h3>
+    <p>758 protocols: 198 ranked pre-token + 416 tokened comparables + 128 excluded by category + 11 excluded by version marker + 5 excluded by wrapped / staked word. Watchlist 40 of 40 covered. The Set aside tab lists every excluded protocol with its reason.</p>
+    <p class="limits"><strong>Limits, stated plainly.</strong> The model is fitted on 128 rows; the widened sweep's win is +0.024 mean log-MAE and one of three seeds fails the strict walk-forward rule. The odds model is a logistic fit on 384 peers, not a causal claim. The farm economics rest on stated assumptions (drop share, farming capital) that the snapshot cannot verify — the scenario controls exist so you can stress them. Nothing here promises a token.</p>
+  </section>
+</main>
+<script src="zz-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
